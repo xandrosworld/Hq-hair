@@ -1,3 +1,4 @@
+import './browser-compat.js';
 import React,{Suspense,lazy,Component} from 'react';
 import {createRoot} from 'react-dom/client';
 import {WorkspaceGate} from './workspace-gate.jsx';
