@@ -33,7 +33,7 @@ export function ProductEditorTable({items,kind,products,onChange,errors={},onTou
  const [priceError,setPriceError]=useState('');
  const loadNames=()=>workspaceAPI('/pricing').then(data=>{setPricing(data);setColors([...new Set(data.colors.map(c=>c.code).filter(Boolean))]);setPriceNames([...new Set(data.prices.map(p=>hairProductName(p.product)).filter(Boolean))]);setPriceError('')}).catch(()=>setPriceError('Không tải được danh mục tóc và màu.'));
  useEffect(()=>{if(isWorkspace)loadNames()},[]);
- const names=[...new Set([...priceNames,...products.map(p=>hairProductName(p.name)).filter(Boolean)])].sort((a,b)=>a.localeCompare(b));
+ const names=[...new Set(['Nano Ring',...priceNames,...products.map(p=>hairProductName(p.name)).filter(Boolean)])].sort((a,b)=>a.localeCompare(b));
  const update=(index,patch)=>{
   let next={...items[index],...patch};
   if(Object.hasOwn(patch,'origin')&&patch.origin!==items[index].origin)next.segment='';
