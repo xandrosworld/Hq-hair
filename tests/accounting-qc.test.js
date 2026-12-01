@@ -17,6 +17,12 @@ test('Accounting decisions enforce real confirmed money, roles and atomic valida
  assert.throws(()=>applyAccounting(o,accountant,'accounting-approve',{paymentStatus:'full',receipts:[{id:'p2',amount:70}]},()=>{}),{status:400});
  assert.equal(o.accountingApproval.status,'partial');assert.equal(o.accountingApproval.paid,30);
 });
+test('Pending cancellation retains unconfirmed evidence and rejects confirmed receipts',()=>{
+ const o=order(),evidence=structuredClone(o.payments);
+ assert.throws(()=>applyAccounting({...o,payments:[{...o.payments[0],confirmed:true}]},accountant,'accounting-cancel',{text:'Cancel'},()=>{}),{status:400});
+ applyAccounting(o,accountant,'accounting-cancel',{text:'No transfer received'},()=>{});
+ assert.equal(o.stage,-1);assert.deepEqual(o.payments,evidence);assert.equal(o.cancelReason,'No transfer received');
+});
 test('QC completion requires every product note and attachment; Sale at step 8 can edit, Factory and Accountant cannot',()=>{
  const o={...order(),stage:8,qcMedia:[{id:'m'}]},q={date:today(),rows:[{index:0,note:'',mediaIds:[]}],special:[]};
  assert.equal(saveQC(o,{role:'sale'},{qc:q}).completedAt,null);

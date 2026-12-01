@@ -69,7 +69,7 @@ export function applyAccounting(order,user,action,body,event){
  }
  if(order.stage!==2)fail(400,'Chỉ duyệt khi đơn đang chờ duyệt; đơn đã duyệt phải chuyển sang Xưởng.');
  if(action==='accounting-cancel'){
-  if(order.payments.length||totals(order).paid>0||order.accountingApproval)fail(400,'Đơn đã có thanh toán/chứng từ, không thể hủy tại bước này.');
+  if(order.payments.some(p=>p.confirmed)||order.accountingApproval)fail(400,'Đơn đã xác nhận thu tiền hoặc đã duyệt, không thể hủy tại bước này.');
   if(!note)fail(400,'Nhập lý do hủy đơn.');
   order.cancelledAt=now;order.cancelledBy=user.id;order.cancelReason=note;order.stage=-1;
   event('Hủy đơn',note);return true;

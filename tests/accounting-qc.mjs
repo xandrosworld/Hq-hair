@@ -41,7 +41,7 @@ try{
  const receipts=[{id:o.payments[0].id,amount:30}];
  await action(accountant,'accounting-approve',{paymentStatus:'full',receipts},400);
  assert.equal((await current()).payments[0].confirmed,false);
- await action(accountant,'accounting-cancel',{text:'Cannot cancel a receipt'},400);
+ await action(accountant,'accounting-cancel',{text:''},400);
  // Confirm the first receipt through the real accounting UI, including manual FX.
  const {chromium:fxChromium,expect:fxExpect}=await import('@playwright/test');
  const fxBrowser=await fxChromium.launch({headless:true,channel:'msedge'});
