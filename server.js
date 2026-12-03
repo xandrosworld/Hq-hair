@@ -92,6 +92,10 @@ function cleanPayment(p){
  Object.assign(result,cleanPaymentAttachments(p));
  return result;
 }
+function cleanOrderItems(items){
+ if(!Array.isArray(items)||items.length>50||items.some(i=>!i||typeof i!=='object'||Array.isArray(i)))fail('Danh sách sản phẩm không hợp lệ.');
+ return items.map(i=>({...cleanProductFields(i),productId:text(i.productId||i.id,80),name:text(i.name,120),spec:text(i.spec,200),unit:text(i.unit,30),kind:['base','extra','gift'].includes(i.kind)?i.kind:'base',qty:num(i.qty,100000),price:i.kind==='gift'?0:num(i.price,100000)}));
+}
 business.post('/orders',(req,res)=>{
  const b=req.body;const old=req.data.orders.find(o=>o.id===b.id);
  if(b.id){req.assertAccess(old);req.assertVersion(old);if(old?.cancelledAt)fail('Đơn đã hủy, không thể sửa.');}
@@ -108,8 +112,7 @@ business.post('/orders',(req,res)=>{
  if((o.date&&!validDate(o.date))||(o.due&&!validDate(o.due)))fail('Ngày đặt và ngày giao phải là ngày hợp lệ.');
  if(o.paymentDue&&(!validDate(o.paymentDue)||o.paymentDue<o.date))fail('Hạn thanh toán phải là ngày hợp lệ, không trước ngày đặt hàng.');
  for(const k of ['discount','shippingFee','paymentFee'])o[k]=num(b[k]);
- if(!Array.isArray(b.items)||b.items.length>50||b.items.some(i=>!i||typeof i!=='object'||Array.isArray(i)))fail('Danh sách sản phẩm không hợp lệ.');
- o.items=b.items.map(i=>({...cleanProductFields(i),productId:text(i.productId||i.id,80),name:text(i.name,120),spec:text(i.spec,200),unit:text(i.unit,30),kind:['base','extra','gift'].includes(i.kind)?i.kind:'base',qty:num(i.qty,100000),price:i.kind==='gift'?0:num(i.price,100000)}));
+ o.items=cleanOrderItems(b.items);
  if(!Array.isArray(b.payments)||b.payments.length>20||b.payments.some(p=>!p||typeof p!=='object'||Array.isArray(p)))fail('Tối đa 20 chứng từ cho một đơn.');
  o.payments=(old?.payments||[]).filter(p=>p.confirmed).concat((b.payments||[]).filter(p=>!p.confirmed).slice(0,20).map(cleanPayment));
  if(o.payments.length>20)fail('Tối đa 20 chứng từ cho một đơn, gồm cả các lần đã xác nhận.');
@@ -129,6 +132,10 @@ business.post('/orders',(req,res)=>{
  if(o.qc&&o.qc.signature!==qcSignature(o.items))o.qc={...o.qc,stale:true};
  if(req.work&&old&&!b.autosave)o.history.push({title:'Lưu phiên bản trước chỉnh sửa',actor:req.user.name,actorId:req.user.id,time:new Date().toISOString(),snapshot:{...old,history:undefined,messages:undefined}});
  if(!b.autosave||!old)event(req,o,exception?'Quản trị chỉnh sửa ngoại lệ':old?'Cập nhật bản nháp':'Nhập đơn',reason);if(b.submit&&!exception)event(req,o,'Chờ duyệt','Đã chuyển yêu cầu đến Kế toán. Đơn được khóa chỉnh sửa.');
+ if(exception&&old.productEdit&&JSON.stringify(old.items)!==JSON.stringify(o.items)){
+  delete old.productEdit;
+  event(req,o,'Yêu cầu duyệt lại chỉnh sửa','Quản trị vừa sửa sản phẩm gốc. Cần duyệt lại yêu cầu của Sale.');
+ }
  if(old)Object.assign(old,o);else {if(req.data.orders.length>=(req.work?30000:300))fail('Bản demo hỗ trợ tối đa 300 đơn.');req.data.orders.unshift(o)}
  req.save();res.json({state:req.view(),id:o.id});
 });
@@ -156,6 +163,34 @@ business.post('/orders/:id/action',(req,res)=>{
  assertContentAction(o,req.user,action,req.body);
  if(action==='delete'){if(o.stage)fail('Chỉ xóa được bản nháp.');req.recordAudit?.('order-delete',o.id,{before:o});req.data.orders=req.data.orders.filter(x=>x.id!==o.id)}
  else if(action==='message'){const t=text(req.body.text,5000);const images=parseChatImages(req.body.images);if(!t&&!images.length)fail('Nhập nội dung hoặc chọn ảnh trao đổi.');if(!req.work&&o.messages.length>=200)fail('Đã đạt giới hạn tin nhắn demo.');for(const image of images)req.imageDb.prepare('INSERT INTO chat_images VALUES (?,?,?)').run(image.id,image.bytes,image.mime);o.messages.push({id:randomUUID(),text:t,images:images.map(({id,name,mime,size})=>({id,name,mime,size})),author:req.user.name+' · '+(req.user.role==='manager'?'Quản lý':req.user.role==='accounting'?'Kế toán':req.user.role==='factory'?'Xưởng':req.user.role==='sales_lead'?'Trưởng nhóm Sale':'Sale'),authorId:req.user.id,time:new Date().toISOString()})}
+ else if(['approve-product-edit','submit-product-edit','complete-product-edit'].includes(action)){
+  if(!req.work||!o.editRequested||o.stage<3||contentLocked(o))fail('Đơn chưa có yêu cầu sửa hợp lệ hoặc đã khóa nội dung.');
+  const revision=o.productEdit;
+  if(action==='approve-product-edit'){
+   if(!['manager','factory','accounting'].includes(req.user.role))return res.status(403).json({error:'Bạn không có quyền duyệt yêu cầu sửa.'});
+   if(revision)fail('Yêu cầu đã được xử lý.');
+   o.productEdit={status:'editing',base:structuredClone(o.items)};
+   event(req,o,'Duyệt yêu cầu sửa sản phẩm','Sale được sửa sản phẩm và gửi lại để kiểm tra.');
+  }else if(action==='submit-product-edit'){
+   if(!['sale','sales_lead'].includes(req.user.role)||o.ownerId!==req.user.id)return res.status(403).json({error:'Chỉ Sale phụ trách được gửi sản phẩm để kiểm tra.'});
+   if(revision?.status!=='editing')fail('Yêu cầu chưa được cấp quyền sửa.');
+   const items=cleanOrderItems(req.body.items);
+   const errors=validateOrder({...o,items},{submit:true});
+   const invalid=Object.keys(errors).find(k=>k==='items'||k==='discount'||k.includes('-'));
+   if(invalid)fail(errors[invalid]);
+   revision.items=items;revision.status='review';
+   event(req,o,'Gửi yêu cầu kiểm tra sản phẩm','Chờ Quản trị hoặc Kế toán duyệt hoàn thành.');
+  }else{
+   if(!['manager','accounting'].includes(req.user.role))return res.status(403).json({error:'Chỉ Quản trị hoặc Kế toán được duyệt hoàn thành.'});
+   if(revision?.status!=='review')fail('Sale chưa gửi nội dung để kiểm tra.');
+   if(JSON.stringify(revision.base)!==JSON.stringify(o.items))fail('Sản phẩm gốc đã thay đổi. Cần đối chiếu lại đề xuất.');
+   const total=totals({...o,items:revision.items});
+   if(total.revenue<0||(o.finalPaymentCheck?.status==='full'&&total.debt>0))fail('Giá trị mới không phù hợp với giảm giá hoặc kết quả kiểm tra thanh toán cuối.');
+   o.history.push({title:'Lưu phiên bản trước chỉnh sửa',actor:req.user.name,actorId:req.user.id,time:new Date().toISOString(),snapshot:{...o,history:undefined,messages:undefined,productEdit:undefined}});
+   o.items=revision.items;if(o.qc&&o.qc.signature!==qcSignature(o.items))o.qc={...o.qc,stale:true};
+   delete o.productEdit;o.editRequested=false;event(req,o,'Duyệt hoàn thành chỉnh sửa sản phẩm');
+  }
+ }
  else if(action==='grant-edit'){if(!req.work||req.user.role!=='manager')return res.status(403).json({error:'Chỉ quản lý được cấp quyền sửa.'});if(contentLocked(o))fail('Không mở lại bản nháp của đơn đã khóa sau bước 8. Quản trị dùng chỉnh sửa ngoại lệ.');if(o.stage!==2||!o.editRequested)fail('Chỉ mở lại đơn đang chờ duyệt và đã có yêu cầu sửa.');const reason=text(req.body.text);if(!reason)fail('Nhập lý do cấp quyền sửa.');o.stage=0;o.editRequested=false;event(req,o,'Cấp quyền chỉnh sửa',reason)}
  else if(action==='edit-request'){if(!o.stage)fail('Bản nháp được chỉnh sửa trực tiếp.');if(o.editRequested)fail('Yêu cầu chỉnh sửa đang chờ xử lý.');const reason=text(req.body.text);if(!reason)fail('Vui lòng ghi lý do chỉnh sửa.');o.editRequested=true;event(req,o,'Yêu cầu chỉnh sửa',reason)}
  else if(action==='payment'){if(!o.stage)fail('Thêm thanh toán trong form bản nháp.');if(o.payments.length>=20)fail('Đã đạt giới hạn thanh toán demo.');const payment=cleanPayment(req.body.payment);if(payment.reference&&req.data.orders.some(order=>order.payments.some(p=>p.reference?.trim().toLowerCase()===payment.reference.toLowerCase()&&p.method===payment.method)))fail('Mã giao dịch này đã được ghi nhận. Kiểm tra lại chứng từ.');o.payments.push(payment);event(req,o,'Bổ sung chứng từ','Chờ Kế toán đối soát; chưa cộng vào tiền thực nhận.'+(req.body.reason?' Lý do ngoại lệ: '+text(req.body.reason):''))}

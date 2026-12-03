@@ -82,6 +82,17 @@ try{
  }finally{await fxBrowser.close()}
 
  assert.equal((await current()).orderCode,c.id+'-1');
+ const original=await current();
+ await action(a,'edit-request',{text:'Sửa ghi chú sản phẩm'});
+ await action(factory,'approve-product-edit');
+ const edited=original.items.map(item=>({...item,productNote:'Checked by Sale'}));
+ await action(a,'submit-product-edit',{items:edited});
+ assert.deepEqual((await current()).items,original.items);
+ await action(factory,'complete-product-edit',{},403);
+ await action(accountant,'complete-product-edit');
+ const accepted=await current();
+ assert.equal(accepted.editRequested,false);assert.equal(accepted.items[0].productNote,'Checked by Sale');
+ assert.equal(accepted.stage,original.stage);assert.deepEqual(accepted.payments,original.payments);
  await action(a,'payment',{payment:{sender:'Buyer',amount:70,method:'Wise',date:'2026-10-02',reference:'BALANCE'}});
  o=await current();
  await action(accountant,'accounting-approve',{paymentStatus:'full',receipts:[{id:o.payments[1].id,amount:70}]},400);
