@@ -82,6 +82,16 @@ try{
  }finally{await fxBrowser.close()}
 
  assert.equal((await current()).orderCode,c.id+'-1');
+ for(const phase of ['requested','editing','review']){
+  const live=await current();
+  await action(a,'edit-request',{text:'Điều chỉnh sản phẩm'});
+  if(phase!=='requested')await action(factory,'approve-product-edit');
+  if(phase==='review')await action(a,'submit-product-edit',{items:live.items});
+  await action(factory,'cancel-product-edit',{},403);
+  await action(phase==='review'?accountant:a,'cancel-product-edit');
+  const closed=await current();assert.equal(closed.editRequested,false);assert.equal(closed.productEdit,undefined);
+  assert.equal(closed.stage,live.stage);assert.deepEqual(closed.items,live.items);assert.deepEqual(closed.payments,live.payments);
+ }
  const original=await current();
  await action(a,'edit-request',{text:'Sửa ghi chú sản phẩm'});
  await action(factory,'approve-product-edit');

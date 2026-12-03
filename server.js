@@ -163,10 +163,15 @@ business.post('/orders/:id/action',(req,res)=>{
  assertContentAction(o,req.user,action,req.body);
  if(action==='delete'){if(o.stage)fail('Chỉ xóa được bản nháp.');req.recordAudit?.('order-delete',o.id,{before:o});req.data.orders=req.data.orders.filter(x=>x.id!==o.id)}
  else if(action==='message'){const t=text(req.body.text,5000);const images=parseChatImages(req.body.images);if(!t&&!images.length)fail('Nhập nội dung hoặc chọn ảnh trao đổi.');if(!req.work&&o.messages.length>=200)fail('Đã đạt giới hạn tin nhắn demo.');for(const image of images)req.imageDb.prepare('INSERT INTO chat_images VALUES (?,?,?)').run(image.id,image.bytes,image.mime);o.messages.push({id:randomUUID(),text:t,images:images.map(({id,name,mime,size})=>({id,name,mime,size})),author:req.user.name+' · '+(req.user.role==='manager'?'Quản lý':req.user.role==='accounting'?'Kế toán':req.user.role==='factory'?'Xưởng':req.user.role==='sales_lead'?'Trưởng nhóm Sale':'Sale'),authorId:req.user.id,time:new Date().toISOString()})}
- else if(['approve-product-edit','submit-product-edit','complete-product-edit'].includes(action)){
+ else if(['approve-product-edit','submit-product-edit','complete-product-edit','cancel-product-edit'].includes(action)){
   if(!req.work||!o.editRequested||o.stage<3||contentLocked(o))fail('Đơn chưa có yêu cầu sửa hợp lệ hoặc đã khóa nội dung.');
   const revision=o.productEdit;
-  if(action==='approve-product-edit'){
+  if(action==='cancel-product-edit'){
+   const owner=['sale','sales_lead'].includes(req.user.role)&&req.user.id===o.ownerId;
+   if(!owner&&!['manager','accounting'].includes(req.user.role))return res.status(403).json({error:'Bạn không có quyền hủy yêu cầu sửa này.'});
+   delete o.productEdit;o.editRequested=false;
+   event(req,o,owner?'Sale rút yêu cầu sửa sản phẩm':'Từ chối yêu cầu sửa sản phẩm');
+  }else if(action==='approve-product-edit'){
    if(!['manager','factory','accounting'].includes(req.user.role))return res.status(403).json({error:'Bạn không có quyền duyệt yêu cầu sửa.'});
    if(revision)fail('Yêu cầu đã được xử lý.');
    o.productEdit={status:'editing',base:structuredClone(o.items)};
