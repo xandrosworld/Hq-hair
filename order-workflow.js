@@ -1,3 +1,4 @@
+import {receiptRate} from './receipt-fx.js';
 import {feedbackLabels,saleReviewLabels} from './workflow-state.js';
 import {totals,today} from './shared.js';
 
@@ -33,7 +34,7 @@ export function applySaleWorkflow(order,user,action,body,event){
  }else if(action==='received'){
   if(![8,9].includes(order.stage)||!contentLocked(order))fail('Cần hoàn tất kiểm định và đặt ship trước khi xác nhận khách đã nhận.');
   if(!Object.hasOwn(feedbackLabels,body.feedback))fail('Chọn trạng thái phản hồi của khách.');
-  order.customerFeedback={status:body.feedback,by:user.id,name:user.name,time:now,note:text(body.text)};
+  order.customerFeedback={exchangeRate:receiptRate(body.deliveryRate?Number(body.deliveryRate):null),status:body.feedback,by:user.id,name:user.name,time:now,note:text(body.text)};
   order.stage=9;order.receivedAt=order.receivedAt||now;event('Đã nhận',feedbackLabels[body.feedback]+(body.text?' · '+text(body.text):''));
  }else if(action==='complete'){
   if(order.stage!==9)fail('Chỉ đóng đơn sau khi đã xác nhận khách nhận hàng.');
