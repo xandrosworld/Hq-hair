@@ -21,7 +21,7 @@ test('Percentages use order revenue, retain values over 100 and handle a zero ba
 test('Discount share uses pre-discount goods revenue while cash shares retain net revenue',()=>{
  const report={revenue:1237,discount:19};
  assert.equal(financialShareText('discount',19,report),'1,51% so với doanh thu niêm yết');
- assert.equal(financialShareText('cash',1333.9,report),'107,83% so với doanh thu thuần');
+ assert.equal(financialShareText('cash',1333.9,report),'107,83% so với giá trị đơn duyệt trong kỳ');
  assert.equal(financialShareText('discount',100,{revenue:0,discount:100}),'100% so với doanh thu niêm yết');
  assert.equal(financialShareText('discount',0,{revenue:0,discount:0}),'— · Chưa có doanh thu niêm yết để tính %');
 });

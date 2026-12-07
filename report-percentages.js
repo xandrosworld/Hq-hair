@@ -16,6 +16,6 @@ export function buyerGroupShares(customers,orders,cutoff=today()){
 export function financialShareText(key,value,report){
  if(value===null)return 'Chưa có số liệu xác định';
  const discount=key==='discount',base=discount?report.revenue+report.discount:report.revenue;
- const label=discount?'doanh thu niêm yết':'doanh thu thuần';
+ const label=discount?'doanh thu niêm yết':'giá trị đơn duyệt trong kỳ';
  return base>0?`${percentageText(percentageOf(value,base))} so với ${label}`:`— · Chưa có ${label} để tính %`;
 }
