@@ -31,7 +31,7 @@ export async function reportWorkbook(csv,summary,period){
    const sums=headers.map((h,i)=>i===0?'Tổng cộng':/USD|VND/.test(h)&&!h.includes('Tỷ giá')?(rows.some(r=>!Number.isFinite(Number(r[i])))?'Chưa đủ tỷ giá':Math.round(rows.reduce((n,r)=>n+Number(r[i]),0)*100)/100):'');
    sheet.addRow(sums).font={bold:true};
   }
-  sheet.spliceRows(1,0,[(period.title||'Báo cáo thu tiền')+' · '+name],[period.from+' → '+period.to]);
+  sheet.spliceRows(1,0,[(period.title||'Báo cáo thu tiền')+' · '+name],[period.caption||period.from+' → '+period.to]);
   sheet.mergeCells(1,1,1,headers.length);sheet.mergeCells(2,1,2,headers.length);
   sheet.views=[{state:'frozen',ySplit:3}];sheet.pageSetup.printTitlesRow='1:3';
   sheet.autoFilter={from:{row:3,column:1},to:{row:3+rows.length,column:headers.length}};
