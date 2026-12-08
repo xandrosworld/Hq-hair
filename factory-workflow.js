@@ -2,6 +2,7 @@ import {productionLabels} from './workflow-state.js';
 const fail=(status,message)=>{throw Object.assign(new Error(message),{status})};
 export function applyFactoryWorkflow(order,user,action,body,event){
  if(!['factory-status','factory-office'].includes(action))return false;
+ if(order.productionCancellation)fail(400,'Cần xử lý yêu cầu hủy trước khi tiếp tục sản xuất.');
  if(user.role!=='factory')fail(403,'Chỉ Xưởng được thực hiện bước này.');
  if(order.cancelledAt||order.contentLockedAt||!order.orderCode)fail(400,'Đơn chưa được duyệt hoặc đã khóa.');
  const time=new Date().toISOString(),note=typeof body.text==='string'?body.text.trim().slice(0,1000):'';

@@ -53,7 +53,7 @@ export function filterFactoryOrders(orders,{tab='waiting',dateBasis='tab',query=
   if(urgency==='overdue'&&!(t.days<0)||urgency==='urgent'&&!(t.days!=null&&t.days>=0&&t.days<=3))return false;
   if(timing!=='all'&&(timing==='unknown'?t.days!=null:timing==='early'?!(t.days>0):timing==='onTime'?t.days!==0:!(t.days<0)))return false;
   return true;
- }).sort((a,b)=>sort==='newest'?factoryDate(b,tab).localeCompare(factoryDate(a,tab)):sort==='oldest'?(factoryDate(a,tab)||'9999').localeCompare(factoryDate(b,tab)||'9999'):(deliveryTiming(a).due||'9999').localeCompare(deliveryTiming(b).due||'9999')||a.orderCode.localeCompare(b.orderCode));
+ }).sort((a,b)=>sort==='approval'?approvalDate(b).localeCompare(approvalDate(a)):sort==='newest'?factoryDate(b,tab).localeCompare(factoryDate(a,tab)):sort==='oldest'?(factoryDate(a,tab)||'9999').localeCompare(factoryDate(b,tab)||'9999'):(deliveryTiming(a).due||'9999').localeCompare(deliveryTiming(b).due||'9999')||a.orderCode.localeCompare(b.orderCode));
 }
 
 // Calendar-day durations start at first accounting approval, never order entry.

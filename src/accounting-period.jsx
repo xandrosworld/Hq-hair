@@ -4,6 +4,7 @@ import {accountingMetrics,accountingReceiptCSV,accountingCollectionSummaryCSV,ac
 import {downloadReportExcel} from '../report-workbook.js';
 import {ReportRangeSelect,defaultReportRange} from './report-range-select.jsx';
 import React,{useState} from 'react';
+import {csvCell} from '../reporting.js';
 import {saleKey} from '../accounting-sales.js';
 import {periodDashboard,periodDashboardCSV} from '../period-dashboard.js';
 import {availableYears} from '../reporting.js';
@@ -16,9 +17,16 @@ export function AccountingPeriod({orders}){
  const groups=new Map();for(const o of orders){const key=saleKey(o);if(!groups.has(key))groups.set(key,{key,name:o.sale||'Chưa xác định',orders:[]});groups.get(key).orders.push(o)}
  const sales=[...groups.values()].map(s=>({...s,...periodDashboard(s.orders,period)})).sort((a,b)=>a.name.localeCompare(b.name,'vi'));
  const selected=orders.filter(o=>!sale||saleKey(o)===sale),report=periodDashboard(selected,period);
- const download=()=>downloadReportExcel(accountingReceiptCSV(selected,report),'HQ-Hair-ke-toan-theo-ky.xlsx',accountingCollectionSummaryCSV(selected,report,period));
+ const download=()=>downloadReportExcel(accountingReceiptCSV(selected,report),'HQ-Hair-ke-toan-theo-ky.xlsx',accountingCollectionSummaryCSV(selected,report,period),period);
+ const exportDebt=()=>{
+  const byId=new Map(selected.map(o=>[o.id,o]));
+  const rows=[['Mã đơn','Sale','Mã khách','Nợ ngoài vận chuyển USD','Nợ vận chuyển USD','Công nợ USD'],...report.debtRows.map(r=>{
+   const o=byId.get(r.id);return [r.code,o?.sale||'',o?.customerId||'',r.otherDebt,r.shippingDebt,r.debt];
+  }),['Tổng cộng','','','','',report.debt??'Chưa đủ dữ liệu']];
+  return downloadReportExcel(rows.map(row=>row.map(csvCell).join(',')).join('\r\n'),'HQ-Hair-cong-no-'+report.cutoff+'.xlsx',null,{...period,title:'Công nợ đến '+report.cutoff});
+ };
  const show=v=>v===null?'—':money(v);
- return <section className="panel panel-body accounting-period"><div className="accounting-report-heading"><h2>Báo cáo theo ngày duyệt / xác nhận thu</h2><button className="btn" onClick={()=>printAccountingReport(accountingPrintHTML(selected,report,period,sales.find(s=>s.key===sale)?.name))}>In / Lưu PDF</button><button className="btn" onClick={download}>Xuất Excel theo kỳ</button></div>
+ return <section className="panel panel-body accounting-period"><div className="accounting-report-heading"><h2>Báo cáo theo ngày duyệt / xác nhận thu</h2><button className="btn" onClick={()=>printAccountingReport(accountingPrintHTML(selected,report,period,sales.find(s=>s.key===sale)?.name))}>In / Lưu PDF</button><button className="btn" onClick={download}>Xuất Excel theo kỳ</button><button className="btn" onClick={exportDebt}>Xuất công nợ cuối kỳ</button></div>
  <div className="filters accounting-report-filters"><label>Sale<select aria-label="Sale báo cáo" value={sale} onChange={e=>setSale(e.target.value)}><option value="">Toàn bộ Sale</option>{sales.map(s=><option key={s.key} value={s.key}>{s.name}</option>)}</select></label><ReportRangeSelect value={period} onChange={setPeriod}/></div>
  <PeriodKpis orders={selected} period={period} accounting/>
  <p>Tiền đã thu quy đổi theo tỷ giá từng khoản. Khoản thiếu tỷ giá hiển thị “Chưa có tỷ giá”; công nợ chỉ hiển thị USD.</p>

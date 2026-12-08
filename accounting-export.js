@@ -2,7 +2,8 @@ import {approvalDate} from './order-identity.js';
 import {receiptPartition} from './report-range.js';
 import {accountingCurrencies} from './accounting-currencies.js';
 import {csvCell} from './reporting.js';
-import {money} from './shared.js';
+import {receivablesAt} from './period-dashboard.js';
+import {money,round} from './shared.js';
 import {parseReportCSV} from './report-workbook.js';
 import {vnd} from './receipt-fx.js';
 export const accountingMetrics=[['discount','discount','Giảm giá'],['revenue','revenue','Giá trị đơn duyệt trong kỳ'],['cash','revenuePaid','Tổng tiền hàng thu về'],['current','currentReceipts','Tiền hàng thu kỳ này'],['recovered','recoveredDebt','Tiền hàng thu ngoài kỳ'],['debt','debt','Tổng tiền còn phải thu'],['shipping','shippingPaid','Tổng thu phí vận chuyển'],['total','paid','Tổng thu'],['damages','damages','Bồi thường / thiệt hại']];
@@ -26,15 +27,23 @@ export async function printAccountingReport(html){
 export function accountingReceiptCSV(orders,report){
  const byId=new Map(orders.map(o=>[o.id,o]));
  const rows=report.rows.map(r=>{const o=byId.get(r.orderId),part=receiptPartition(approvalDate(o||{}),r.date);return {r,o,part}}).sort((a,b)=>a.part.localeCompare(b.part)||a.r.date.localeCompare(b.r.date)||a.r.code.localeCompare(b.r.code));
- return [['Loại thanh toán','Ma don','Sale','Ngày xác nhận thu','Ngày thực nhận','Tổng thu USD','Tiền hàng thu kỳ này USD','Tiền hàng thu ngoài kỳ USD','Phí vận chuyển thu hộ USD','Tổng thu VND','Tiền hàng thu kỳ này VND','Tiền hàng thu ngoài kỳ VND','Phí vận chuyển thu hộ VND','Chưa phân loại USD','Chưa phân loại VND'],...rows.map(({r,o,part})=>{
+ return [['Loại thanh toán','Ma don','Sale','Ngày xác nhận thu','Ngày thực nhận','Tổng thu USD','Tiền hàng thu kỳ này USD','Tiền hàng thu ngoài kỳ USD','Phí vận chuyển thu hộ USD','Tổng thu VND','Tiền hàng thu kỳ này VND','Tiền hàng thu ngoài kỳ VND','Phí vận chuyển thu hộ VND','Chưa phân loại USD','Chưa phân loại VND','Tỷ giá khoản thu (VND/USD)'],...rows.map(({r,o,part})=>{
  const payment=o?.payments?.find(p=>p.id&&p.id===r.id);
  const known=v=>v??'Chưa có tỷ giá';
- return [part==='current'?'Thanh toán đơn hàng':part==='recovered'?'Tiền hàng thu ngoài kỳ':'Chưa đủ ngày duyệt để phân loại',r.code,o?.sale||'',r.date,r.receivedDate||payment?.receivedDate||'',r.paid,part==='current'?r.revenuePaid:0,part==='recovered'?r.revenuePaid:0,r.shippingPaid,known(r.paidVND),part==='current'?known(r.revenuePaidVND):0,part==='recovered'?known(r.revenuePaidVND):0,known(r.shippingPaidVND),part==='unclassified'?r.revenuePaid:0,part==='unclassified'?known(r.revenuePaidVND):0];
+ return [part==='current'?'Thanh toán đơn hàng':part==='recovered'?'Tiền hàng thu ngoài kỳ':'Chưa đủ ngày duyệt để phân loại',r.code,o?.sale||'',r.date,r.receivedDate||payment?.receivedDate||'',r.paid,part==='current'?r.revenuePaid:0,part==='recovered'?r.revenuePaid:0,r.shippingPaid,known(r.paidVND),part==='current'?known(r.revenuePaidVND):0,part==='recovered'?known(r.revenuePaidVND):0,known(r.shippingPaidVND),part==='unclassified'?r.revenuePaid:0,part==='unclassified'?known(r.revenuePaidVND):0,r.exchangeRate??'Chưa có tỷ giá'];
  })].map(r=>r.map(csvCell).join(',')).join('\r\n');
 }
 export function accountingCollectionSummaryCSV(orders,report,period){
  const rows=accountingSummaryRows(orders,report,period),take=label=>rows.find(r=>r[0]===label);
- return [['Chỉ tiêu','USD','VND'],take('Tổng thu'),['1. Các đơn hàng','',''],take('Tiền hàng thu kỳ này'),take('Tổng thu phí vận chuyển'),['2. Tiền hàng thu ngoài kỳ','',''],take('Tiền hàng thu ngoài kỳ'),['Tổng tiền hàng thu về',report.revenuePaid,accountingCurrencies(orders,report,period).cash??'Chưa có tỷ giá'],...(report.unclassified?[['Tiền thu chưa đủ ngày duyệt để phân loại',report.unclassified,'Xem chi tiết khoản thu']]:[]),['Đối chiếu','Tổng thu = Tổng tiền hàng thu về + Phí vận chuyển thu hộ',report.unclassified?'Tổng tiền hàng thu về = Tiền hàng thu kỳ này + Tiền hàng thu ngoài kỳ + Tiền chưa phân loại':'Tổng tiền hàng thu về = Tiền hàng thu kỳ này + Tiền hàng thu ngoài kỳ'],...rows.filter(r=>!['Tổng thu','Tiền hàng thu kỳ này','Tổng thu phí vận chuyển','Tiền hàng thu ngoài kỳ','Tổng tiền hàng thu về'].includes(r[0]))].map(r=>r.map(csvCell).join(',')).join('\r\n');
+ const openingRows=[];
+ if(period?.from){
+  const before=new Date(period.from+'T00:00:00Z');before.setUTCDate(before.getUTCDate()-1);
+  const opening=receivablesAt(orders,before.toISOString().slice(0,10));
+  for(const [key,label] of [['shippingDebt','Nợ vận chuyển đầu kỳ'],['otherDebt','Nợ đầu kỳ ngoài vận chuyển (gồm phí thanh toán nếu có)']]){
+   openingRows.push([label,opening.debtMissing?'Chưa đủ dữ liệu':round(opening.debtRows.reduce((sum,r)=>sum+r[key],0)),'Chỉ theo dõi USD']);
+  }
+ }
+ return [['Chỉ tiêu','USD','VND'],take('Tổng thu'),...openingRows,['1. Các đơn hàng','',''],take('Tiền hàng thu kỳ này'),take('Tổng thu phí vận chuyển'),['2. Tiền hàng thu ngoài kỳ','',''],take('Tiền hàng thu ngoài kỳ'),['Tổng tiền hàng thu về',report.revenuePaid,accountingCurrencies(orders,report,period).cash??'Chưa có tỷ giá'],...(report.unclassified?[['Tiền thu chưa đủ ngày duyệt để phân loại',report.unclassified,'Xem chi tiết khoản thu']]:[]),['Đối chiếu','Tổng thu = Tổng tiền hàng thu về + Phí vận chuyển thu hộ',report.unclassified?'Tổng tiền hàng thu về = Tiền hàng thu kỳ này + Tiền hàng thu ngoài kỳ + Tiền chưa phân loại':'Tổng tiền hàng thu về = Tiền hàng thu kỳ này + Tiền hàng thu ngoài kỳ'],...rows.filter(r=>!['Tổng thu','Tiền hàng thu kỳ này','Tổng thu phí vận chuyển','Tiền hàng thu ngoài kỳ','Tổng tiền hàng thu về'].includes(r[0]))].map(r=>r.map(csvCell).join(',')).join('\r\n');
 }
 
 function accountingReceiptPrintHTML(orders,report){

@@ -95,6 +95,16 @@ export function setupPricing(router,db,audit){
   const changes=old.changes.map(c=>({id:c.id,before:c.after,after:c.before}));for(const c of changes){const p=data.prices.find(p=>p.id===c.id);if(!p||p.price!==c.before)fail(409,'Giá đã thay đổi. Không thể khôi phục.');p.price=c.after}
   const id=randomUUID();db.prepare('INSERT INTO pricing_history VALUES(?,?,?,?,?)').run(id,new Date().toISOString(),req.user.id,req.user.name,JSON.stringify({kind:'restore',restored:last.id,version:data.version+1,changes}));audit(req.user,'price-restore',id,{restored:last.id});
  }));
+ router.post('/pricing/order-catalog',(req,res)=>write(req,res,'price_edit',data=>{
+  const {field,active}=req.body;
+  let value=typeof req.body.value==='string'?req.body.value.normalize('NFC').trim():'';
+  if(!['name','origin','segment','lengthCm'].includes(field)||typeof active!=='boolean'||!value||value.length>100)fail(400,'Giá trị danh mục không hợp lệ.');
+  if(field==='lengthCm'){const n=Number(value);if(!(n>0&&n<=300))fail(400,'Chiều dài phải từ trên 0 đến 300 cm.');value=String(n)}
+  data.orderCatalog??={};const entries=data.orderCatalog[field]??=[];
+  const entry=entries.find(r=>r.value===value);
+  if(entry)entry.active=active;else entries.push({value,active});
+  audit(req.user,'order-catalog',field,{value,active});
+ }));
  router.post('/pricing/textures',(req,res)=>write(req,res,'color_edit',data=>{
   const name=typeof req.body.name==='string'?req.body.name.normalize('NFC').trim().replace(/\s+/g,' '):'';
   if(!name||name.length>100)fail(400,'Nhập tên kiểu tóc từ 1 đến 100 ký tự.');

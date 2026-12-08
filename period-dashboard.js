@@ -25,8 +25,9 @@ export function receivablesAt(orders,cutoff,asOf=today()){
   if(historical&&(o.history||[]).some(h=>h.title==='Quản trị chỉnh sửa ngoại lệ'&&deliveryDate(h.time)>cutoff)&&!snapshots.length){missing++;continue;}
   const cancelled=deliveryDate(o.cancelledAt);
   if(historical&&o.cancelledAt&&!cancelled){missing++;continue;}
-  const debt=totals({...source,cancelledAt:!historical?o.cancelledAt:cancelled&&cancelled<=cutoff?o.cancelledAt:null,payments:payments.filter(p=>!historical&&!receiptReportDate(p)||receiptReportDate(p)<=cutoff)}).debt;
-  if(debt>0)rows.push({id:o.id,code:orderLabel(o),date:cutoff,debt});
+  const balance=totals({...source,cancelledAt:!historical?o.cancelledAt:cancelled&&cancelled<=cutoff?o.cancelledAt:null,payments:payments.filter(p=>!historical&&!receiptReportDate(p)||receiptReportDate(p)<=cutoff)});
+  const debt=balance.debt,shippingDebt=Math.min(debt,Math.max(0,round((Number(source.shippingFee)||0)-balance.shippingPaid)));
+  if(debt>0)rows.push({id:o.id,code:orderLabel(o),date:cutoff,debt,shippingDebt,otherDebt:round(debt-shippingDebt)});
  }
  return {debt:missing?null:round(rows.reduce((s,r)=>s+r.debt,0)),debtCount:rows.length,debtRows:rows,debtMissing:missing};
 }

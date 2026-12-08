@@ -7,6 +7,7 @@ import {applyReceiptCorrection} from './receipt-corrections.js';
 import {applyCompensation} from './compensation.js';
 import {cleanCustomer,purchaseHistory,assertUniqueCustomerPhone} from './customer-fields.js';
 import {assertDraftSlot,fixedDraftCode} from './draft-orders.js';
+import {productionCancellation} from './production-cancellation.js';
 import {applyFactoryWorkflow} from './factory-workflow.js';
 import {migrateOrderIdentity,assignOrderCode} from './order-identity.js';
 import {qcSignature} from './quality-control.js';
@@ -94,7 +95,7 @@ function cleanPayment(p){
 }
 function cleanOrderItems(items){
  if(!Array.isArray(items)||items.length>50||items.some(i=>!i||typeof i!=='object'||Array.isArray(i)))fail('Danh sách sản phẩm không hợp lệ.');
- return items.map(i=>({...cleanProductFields(i),productId:text(i.productId||i.id,80),name:text(i.name,120),spec:text(i.spec,200),unit:text(i.unit,30),kind:['base','extra','gift'].includes(i.kind)?i.kind:'base',qty:num(i.qty,100000),price:i.kind==='gift'?0:num(i.price,100000)}));
+ return items.map(i=>({...cleanProductFields(i),...(i.kind==='gift'&&i.giftGrams!=null?{giftGrams:num(i.giftGrams||0,1000000)}:{}),productId:text(i.productId||i.id,80),name:text(i.name,120),spec:text(i.spec,200),unit:text(i.unit,30),kind:['base','extra','gift'].includes(i.kind)?i.kind:'base',qty:num(i.qty,100000),price:i.kind==='gift'?0:num(i.price,100000)}));
 }
 business.post('/orders',(req,res)=>{
  const b=req.body;const old=req.data.orders.find(o=>o.id===b.id);
@@ -218,6 +219,7 @@ business.post('/orders/:id/action',(req,res)=>{
  }
  else if(applyCompensation(o,req.user,action,req.body,(title,note)=>event(req,o,title,note))){req.recordAudit?.('compensation-decision',o.id,{action,entryId:req.body.entryId,amount:req.body.amount,reason:req.body.text})}
  else if(applyReceiptCorrection(o,req.user,action,req.body,(title,note)=>event(req,o,title,note))){req.recordAudit?.('receipt-correction',o.id,{before:beforeAccounting,after:o.payments,action,reason:req.body.text})}
+ else if(req.work&&productionCancellation(o,req.user,action,req.body,(title,note)=>event(req,o,title,note))){}
  else if(applyAccounting(o,req.user,action,req.body,(title,note)=>event(req,o,title,note))){assignOrderCode(o,req.data.orders);req.recordAudit?.('accounting-decision',o.id,{before:beforeAccounting,after:{payments:o.payments,approval:o.accountingApproval,orderCode:o.orderCode,cancelledAt:o.cancelledAt,finalPaymentCheck:o.finalPaymentCheck,cancelType:o.cancelType,stage:o.stage},reason:req.body.text,receipts:req.body.receipts})}
  else if(applyFactoryWorkflow(o,req.user,action,req.body,(title,note)=>event(req,o,title,note))){}
  else if(applySaleWorkflow(o,req.user,action,req.body,(title,note)=>event(req,o,title,note))){}

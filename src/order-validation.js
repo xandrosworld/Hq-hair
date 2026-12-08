@@ -10,11 +10,12 @@ export function validateOrder(order,{submit=false}={}){
   if(totals(order).revenue<0)errors.discount='Giảm giá không được vượt tổng giá sản phẩm.';
   (order.items||[]).forEach((item,i)=>{
     if(submit&&!String(item.name||'').trim())errors[`name-${i}`]=`Dòng sản phẩm ${i+1}: nhập loại tóc nối / tên sản phẩm hoặc xóa dòng không dùng.`;
-    if(submit){
+    if(submit&&item.kind!=='gift'){
       for(const [key,label] of [['origin','nguồn tóc'],['lengthCm','chiều dài'],['texture','kiểu tóc'],['segment','phân khúc tóc'],['color','màu tóc'],['unit','đơn vị'],['priceBasis','cách tính giá']])if(!(key==='segment'&&item.origin==='Baby Hair')&&(!String(item[key]??'').trim()||['-','—'].includes(String(item[key]).trim())))errors[`${key}-${i}`]=`Dòng sản phẩm ${i+1}: chọn ${label}.`;
       if(item.lengthCm&&(!Number.isFinite(Number(item.lengthCm))||Number(item.lengthCm)<=0))errors[`lengthCm-${i}`]=`Dòng sản phẩm ${i+1}: chiều dài phải lớn hơn 0.`;
       if(item.kind!=='gift'&&Number(item.price)<=0)errors[`price-${i}`]=`Dòng sản phẩm ${i+1}: đơn giá phải lớn hơn 0.`;
     }
+    if(item.kind==='gift'&&item.giftGrams!=null&&(!Number.isFinite(Number(item.giftGrams))||Number(item.giftGrams)<0||Number(item.giftGrams)>1000000))errors[`giftGrams-${i}`]='Trọng lượng quà tặng phải từ 0 đến 1.000.000 g.';
     if(!Number.isFinite(Number(item.qty))||(submit?Number(item.qty)<=0:Number(item.qty)<0)||Number(item.qty)>100000)errors[`qty-${i}`]='Số lượng phải '+(submit?'lớn hơn 0':'từ 0')+' và không vượt 100.000.';
     if(!Number.isFinite(Number(item.price))||Number(item.price)<0||Number(item.price)>100000)errors[`price-${i}`]='Đơn giá phải từ 0 đến 100.000 USD.';
   });

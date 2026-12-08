@@ -2,7 +2,9 @@ import React,{useState} from 'react';
 import {ProductEditorTable,ProductReadTable} from './product-table.jsx';
 import {contentLocked} from '../order-workflow.js';
 
-export function ProductEditRequest({order,user,products=[],busy,onAction}){
+import {ProductionCancellation} from './production-cancellation.jsx';
+export function ProductEditRequest(props){return <><ProductionCancellation {...props}/><ProductRevision {...props}/></>}
+function ProductRevision({order,user,products=[],busy,onAction}){
  const [items,setItems]=useState(()=>structuredClone(order.items));
  if(!order.editRequested||order.stage<3||order.cancelledAt||contentLocked(order))return null;
  const status=order.productEdit?.status;
