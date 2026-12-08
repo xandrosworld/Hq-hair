@@ -1,7 +1,7 @@
 import {publicSecurity,productionBoundary} from './public-security.js';
 import {factoryView} from './permissions.js';
 import {factoryPDFRoutes} from './factory-pdf.js';
-import {receiptBytes} from './receipt-delivery.js';
+import {receiptBytes,restoreReceiptFiles} from './receipt-delivery.js';
 import {cleanPaymentAttachments} from './payment-attachments.js';
 import {applyReceiptCorrection} from './receipt-corrections.js';
 import {applyCompensation} from './compensation.js';
@@ -114,7 +114,14 @@ business.post('/orders',(req,res)=>{
  for(const k of ['discount','shippingFee','paymentFee'])o[k]=num(b[k]);
  o.items=cleanOrderItems(b.items);
  if(!Array.isArray(b.payments)||b.payments.length>20||b.payments.some(p=>!p||typeof p!=='object'||Array.isArray(p)))fail('Tối đa 20 chứng từ cho một đơn.');
- o.payments=(old?.payments||[]).filter(p=>p.confirmed).concat((b.payments||[]).filter(p=>!p.confirmed).slice(0,20).map(cleanPayment));
+ const retainedIds=new Set();
+ o.payments=(old?.payments||[]).filter(p=>p.confirmed).concat((b.payments||[]).filter(p=>!p.confirmed).slice(0,20).map(p=>{
+  const clean=cleanPayment(restoreReceiptFiles(old,p));
+  if(old?.payments.some(previous=>previous.id===p.id&&!previous.confirmed)&&!retainedIds.has(p.id)){
+   clean.id=p.id;retainedIds.add(p.id);
+  }
+  return clean;
+ }));
  if(o.payments.length>20)fail('Tối đa 20 chứng từ cho một đơn, gồm cả các lần đã xác nhận.');
  const refs=new Set();for(const p of o.payments){if(!p.reference)continue;const key=p.method+'|'+p.reference.toLowerCase();if(refs.has(key)||req.data.orders.some(other=>other.id!==old?.id&&other.payments.some(q=>q.method===p.method&&q.reference?.toLowerCase()===p.reference.toLowerCase())))fail('Mã giao dịch đã được ghi nhận.');refs.add(key)}
  if(totals(o).revenue<0)fail('Giảm giá không được vượt tổng giá sản phẩm.');

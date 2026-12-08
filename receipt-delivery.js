@@ -9,3 +9,16 @@ export function receiptBytes(order,paymentId,index){
  const p=order?.payments?.find(p=>p.id===paymentId);const file=index==='legacy'?p?.file:p?.files?.[Number(index)]?.file;
  const m=/^data:(image\/(?:png|jpeg|webp)|application\/pdf);base64,([A-Za-z0-9+/=]+)$/.exec(file||'');return m?{mime:m[1],bytes:Buffer.from(m[2],'base64')}:null;
 }
+
+// Restore only exact links issued for this payment on the order being saved.
+export function restoreReceiptFiles(order,payment){
+ if(!order||!payment?.id)return payment;
+ const stored=order.payments?.find(p=>p.id===payment.id&&!p.confirmed);
+ if(!stored)return payment;
+ const view=compactReceipts({id:order.id,payments:[stored]}).payments[0];
+ const original=new Map();
+ if(view.file!==stored.file)original.set(view.file,stored.file);
+ view.files?.forEach((f,i)=>{if(f.file!==stored.files[i].file)original.set(f.file,stored.files[i].file)});
+ const restore=f=>f&&original.has(f.file)?{...f,file:original.get(f.file)}:f;
+ return {...restore(payment),...(Array.isArray(payment.files)?{files:payment.files.map(restore)}:{})};
+}
