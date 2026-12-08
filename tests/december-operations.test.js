@@ -13,9 +13,14 @@ test('sale cancellation requires the assigned Sale, factory stop and accounting 
  assert.throws(()=>productionCancellation(order,{...sale,id:'other'},'request-production-cancel',note,event));
  productionCancellation(order,sale,'request-production-cancel',note,event);
  assert.throws(()=>applyAccounting(order,accounting,'accounting-forfeit',note,event));
- assert.throws(()=>applyFactoryWorkflow(order,factory,'factory-status',{status:'producing'},event));
+ applyFactoryWorkflow(order,factory,'factory-status',{status:'producing'},event);
+ assert.equal(order.production.status,'producing');
+ const proceeding=structuredClone(order);
+ applyFactoryWorkflow(proceeding,factory,'factory-status',{status:'sale_check'},event);
+ assert.equal(proceeding.productionCancellation,undefined);
  productionCancellation(order,factory,'confirm-production-stop',{},event);
  assert.equal(order.cancelledAt,undefined);
+ assert.throws(()=>applyFactoryWorkflow(order,factory,'factory-status',{status:'producing'},event));
  applyAccounting(order,accounting,'accounting-forfeit',note,event);
  assert.equal(order.finalPaymentCheck.deposit,10);
  assert.equal(order.stage,10);
