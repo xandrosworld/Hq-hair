@@ -41,5 +41,8 @@ export async function reportWorkbook(csv,summary,period){
  return book.xlsx.writeBuffer();
 }
 export async function downloadReportExcel(csv,name,summary,period){
- try{const buffer=await reportWorkbook(csv,summary,period),url=URL.createObjectURL(new Blob([buffer],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));const a=document.createElement('a');a.href=url;a.download=name.replace(/\.csv$/,'.xlsx');a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch{window.alert('Không xuất được báo cáo Excel. Vui lòng thử lại.');}
+ return downloadWorkbook(reportWorkbook(csv,summary,period),name);
+}
+export async function downloadWorkbook(result,name){
+ try{const buffer=await result,url=URL.createObjectURL(new Blob([buffer],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));const a=document.createElement('a');a.href=url;a.download=name.replace(/\.csv$/,'.xlsx');a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}catch{window.alert('Không xuất được báo cáo Excel. Vui lòng thử lại.');}
 }
