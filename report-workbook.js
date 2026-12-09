@@ -7,8 +7,11 @@ export function parseReportCSV(csv){
 const labels={'Loai':'Loại','Ma don':'Mã đơn','Ma khach':'Mã khách','Khach hang':'Khách hàng','Nguoi phu trach':'Người phụ trách','Ngay':'Ngày','Ngay dat':'Ngày đặt','Han giao hang':'Hạn giao hàng','Doanh thu thuan USD':'Giá trị đơn duyệt trong kỳ (USD)','Dong tien thu vao tru van chuyen USD':'Tổng tiền hàng thu về, trừ vận chuyển (USD)','Doanh thu thuc thu USD':'Tiền hàng thu kỳ này (USD)','Thu hoi cong no USD':'Tiền hàng thu ngoài kỳ (USD)','Giam gia USD':'Giảm giá (USD)','Van chuyen da nhan USD':'Vận chuyển đã nhận (USD)','Thiet hai USD':'Thiệt hại (USD)','Doanh thu USD':'Doanh thu (USD)','Tong thu USD':'Tổng thu (USD)','Da nhan USD (doanh thu sau phi van chuyen)':'Doanh thu đã nhận, trừ vận chuyển (USD)','Tien thuc nhan USD':'Tiền thực nhận (USD)','Phi van chuyen USD':'Phí vận chuyển (USD)','Con no USD':'Còn nợ (USD)','So ngay qua han':'Số ngày quá hạn','Nhom tuoi no':'Nhóm tuổi nợ'};
 const rowLabels={'Don duyet':'Đơn duyệt','Khoan thu':'Khoản thu','Cong no cuoi ky':'Công nợ cuối kỳ','Thiet hai':'Thiệt hại'};
 export async function reportWorkbook(csv,summary,period){
+ return workbookFromTables(summary?[["Tổng hợp",summary],["Chi tiết",csv]]:[["Báo cáo",csv]],period);
+}
+export async function workbookFromTables(tables,period){
  const {default:ExcelJS}=await import('exceljs');const book=new ExcelJS.Workbook();book.creator='HQ HAIR';
- for(const [name,source] of (summary?[["Tổng hợp",summary],["Chi tiết",csv]]:[["Báo cáo",csv]])){
+ for(const [name,source] of tables){
  const sheet=book.addWorksheet(name,{views:[{state:'frozen',ySplit:1}],pageSetup:{orientation:'landscape',paperSize:9,fitToPage:true,fitToWidth:1,fitToHeight:0}});
  const [headers,...rows]=parseReportCSV(source);
  sheet.addRow(headers.map(h=>labels[h]||h.replace(/^Cong no tai (.*) USD$/,'Công nợ tại $1 (USD)')));

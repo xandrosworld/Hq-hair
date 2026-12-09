@@ -17,7 +17,17 @@ export function AccountingPeriod({orders}){
  const groups=new Map();for(const o of orders){const key=saleKey(o);if(!groups.has(key))groups.set(key,{key,name:o.sale||'Chưa xác định',orders:[]});groups.get(key).orders.push(o)}
  const sales=[...groups.values()].map(s=>({...s,...periodDashboard(s.orders,period)})).sort((a,b)=>a.name.localeCompare(b.name,'vi'));
  const selected=orders.filter(o=>!sale||saleKey(o)===sale),report=periodDashboard(selected,period);
+ const visibleSales=sales.filter(s=>!sale||s.key===sale);
  const download=()=>downloadReportExcel(accountingReceiptCSV(selected,report),'HQ-Hair-ke-toan-theo-ky.xlsx',accountingCollectionSummaryCSV(selected,report,period),period);
+ const exportSales=()=>{
+  const headers=['Phụ trách',...accountingMetrics.flatMap(([key,,label])=>key==='debt'?[label+' USD']:[label+' USD',label+' VND'])];
+  const rows=visibleSales.map(s=>{
+   const rates=accountingCurrencies(s.orders,s,period);
+   return [s.name,...accountingMetrics.flatMap(([key,usd])=>key==='debt'?[s[usd]??'—']:[s[usd]??'—',rates[key]??'Chưa có tỷ giá'])];
+  });
+  const csv=[headers,...rows].map(row=>row.map(csvCell).join(',')).join('\r\n');
+  return downloadReportExcel(csv,'HQ-Hair-bao-cao-theo-sale.xlsx',null,{...period,title:'Báo cáo theo Sale'});
+ };
  const exportDebt=()=>{
   const byId=new Map(selected.map(o=>[o.id,o]));
   const rows=[['Mã đơn','Sale','Mã khách','Nợ ngoài vận chuyển USD','Nợ vận chuyển USD','Công nợ USD'],...report.debtRows.map(r=>{
@@ -32,6 +42,6 @@ export function AccountingPeriod({orders}){
  <p>Tiền đã thu quy đổi theo tỷ giá từng khoản. Khoản thiếu tỷ giá hiển thị “Chưa có tỷ giá”; công nợ chỉ hiển thị USD.</p>
  <p>Thực thu và thu hồi công nợ phân loại theo từng tháng rồi cộng lại. Công nợ lấy số dư cuối tháng kết thúc, không cộng số dư các tháng; tháng hiện tại tính đến hôm nay. Doanh thu theo ngày kế toán duyệt. Dòng tiền theo ngày kế toán xác nhận, trừ vận chuyển phân bổ qua các đợt thu. Ngày gửi và ngày thực nhận chỉ dùng đối chiếu, không quyết định kỳ báo cáo. Công nợ cuối kỳ dùng các khoản đã xác nhận có ngày kế toán xác nhận đến cuối kỳ; khoản được điều chỉnh dùng dữ liệu đã sửa.</p>
  {report.undated>0&&<p role="status">Có {report.undated} mục thiếu ngày, chưa đưa vào thống kê theo kỳ.</p>}
- <h3>Báo cáo theo Sale</h3><div className="table-scroll"><table><thead><tr><th>Phụ trách</th>{accountingMetrics.map(([key,,label])=><th key={key}>{label}</th>)}</tr></thead><tbody>{sales.filter(s=>!sale||s.key===sale).map(s=>{const rates=accountingCurrencies(s.orders,s,period);return <tr key={s.key}><td><button className="order-link" onClick={()=>setSale(s.key)}>{s.name}</button></td>{accountingMetrics.map(([key,usd])=><td key={key}>{show(s[usd])}{key!=='debt'&&<small>{vnd(rates[key])}</small>}</td>)}</tr>})}</tbody></table></div>
- <AccountingDetails orders={selected} report={report}/></section>;
+ <h3>Báo cáo theo Sale</h3><button className="btn" onClick={exportSales}>Xuất Excel báo cáo theo Sale</button><div className="table-scroll"><table><thead><tr><th>Phụ trách</th>{accountingMetrics.map(([key,,label])=><th key={key}>{label}</th>)}</tr></thead><tbody>{visibleSales.map(s=>{const rates=accountingCurrencies(s.orders,s,period);return <tr key={s.key}><td><button className="order-link" onClick={()=>setSale(s.key)}>{s.name}</button></td>{accountingMetrics.map(([key,usd])=><td key={key}>{show(s[usd])}{key!=='debt'&&<small>{vnd(rates[key])}</small>}</td>)}</tr>})}</tbody></table></div>
+ <AccountingDetails orders={selected} report={report} period={period}/></section>;
 }
