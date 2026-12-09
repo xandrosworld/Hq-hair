@@ -9,6 +9,15 @@ test('one-day report separates orders, confirmed cash, closing debt and customer
  b.discount=5;b.payments=[{confirmed:true,confirmedAt:'2026-10-01',amount:20}];
  const r=managementReport([a,b],{from:'2026-10-01',to:'2026-10-01'},'2026-11-01');
  assert.deepEqual(r.sections,[[50,5,0],[20,20,10],[110,45,50,105],[100,45,100,0,45]]);
+ for(const [section,metrics] of r.detailGroups.entries()){
+  for(const [line,rows] of metrics.entries()){
+   assert.equal(rows.reduce((sum,row)=>sum+row.usd,0),r.sections[section][line]);
+   const vnd=rows.some(row=>row.vnd===null)?null:rows.reduce((sum,row)=>sum+row.vnd,0);
+   assert.equal(vnd,r.dong[section][line]);
+  }
+ }
+ assert.deepEqual(r.detailGroups[1][0].map(row=>[row.code,row.usd]),[['A',20]]);
+ assert.deepEqual(r.detailGroups[2][0].map(row=>row.date),['2026-09-30']);
  assert.deepEqual(r.rows,[{key:'buyer',opening:110,charges:45,paid:50,closing:105}]);
 });
 

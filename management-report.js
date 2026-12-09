@@ -16,7 +16,7 @@ export function managementReport(orders,range,asOf){
  if(!validReportRange(range,asOf))throw Error('Khoảng ngày không hợp lệ');
  const {from,to}=range;
  const previous=new Date(Date.parse(from)-86400000).toISOString().slice(0,10);
- const details=Array.from({length:5},()=>[]);
+ const detailGroups=[3,3,4,5].map(count=>Array.from({length:count},()=>[]));
  const dong=[[0,0,0],[0,0,0],[0,0,0,0],[0,0,0,0,0]];
  function convert(section,line,usd,rate,converted){
   const amount=usd===0?0:rate>0?(converted??Math.round(usd*rate)):null;
@@ -24,7 +24,10 @@ export function managementReport(orders,range,asOf){
   else if(dong[section][line]!==null)dong[section][line]+=amount;
   return amount;
  }
- function delivery(line,o,date,usd,rate){details[line].push({id:o.id,code:o.orderCode,date,usd,vnd:convert(3,line,usd,rate)});}
+ function record(section,line,order,date,usd,rate,converted,receipt){
+  const vnd=convert(section,line,usd,rate,converted);
+  if(usd!==0||section===3)detailGroups[section][line].push({id:order.id,code:order.orderCode,customer:order.customerId,date,usd,vnd,receipt});
+ }
  const customers=new Map();
  function customer(o){
   const key=o.customerId||'Chưa xác định';
@@ -45,31 +48,36 @@ export function managementReport(orders,range,asOf){
   const activeAt=cutoff=>day<=cutoff&&(!cancelled||cancelled>cutoff);
   if(day>=from){
    const rate=approvalRate({...value,payments:(value.payments||[]).filter(p=>receiptReportDate(p)&&receiptReportDate(p)<=day)});
-   convert(0,0,t.base+t.extra,rate);convert(0,1,Number(value.discount)||0,rate);convert(0,2,Number(value.shippingFee)||0,rate);convert(2,1,t.total,rate);
-   delivery(1,o,day,t.revenue,rate);
+   record(0,0,o,day,t.base+t.extra,rate);
+   record(0,1,o,day,Number(value.discount)||0,rate);
+   record(0,2,o,day,Number(value.shippingFee)||0,rate);
+   record(2,1,o,day,t.total,rate);
+   record(3,1,o,day,t.revenue,rate);
    gross+=t.base+t.extra;discount+=Number(value.discount)||0;freight+=Number(value.shippingFee)||0;
    booked+=t.revenue;customer(o).charges+=t.total;
   }
   if(!received&&o.stage>=9&&!cancelled){missing++;continue}
-  if(activeAt(previous)&&(!received||received>previous)){const usd=totals(at(previous)).revenue;openingGoods+=usd;delivery(0,o,day,usd,paymentRate(o,previous));}
-  if(activeAt(to)&&(!received||received>to)){const usd=totals(at(to)).revenue;closingGoods+=usd;delivery(4,o,day,usd,paymentRate(o,to));}
+  if(activeAt(previous)&&(!received||received>previous)){const usd=totals(at(previous)).revenue;openingGoods+=usd;record(3,0,o,day,usd,paymentRate(o,previous));}
+  if(activeAt(to)&&(!received||received>to)){const usd=totals(at(to)).revenue;closingGoods+=usd;record(3,4,o,day,usd,paymentRate(o,to));}
   if(received>=from&&received<=to&&activeAt(received)){
    const delivered=totals(at(received)).revenue;
-   delivery(day<from?2:3,o,received,delivered,o.customerFeedback?.exchangeRate);
+   record(3,day<from?2:3,o,received,delivered,o.customerFeedback?.exchangeRate);
    if(day<from)oldDelivery+=delivered;else newDelivery+=delivered;
   }
  }
  for(const row of cash.rows){
   const o=byId.get(row.orderId),day=approvalDate(o);
-  if(day&&day<=to)convert(1,day<from?0:1,row.revenuePaid,row.exchangeRate,row.revenuePaidVND);
-  convert(1,2,row.shippingPaid,row.exchangeRate);convert(2,2,row.paid,row.exchangeRate);
+  const receipt=row.id&&o.payments?.find(p=>p.id===row.id)?.reference;
+  if(day&&day<=to)record(1,day<from?0:1,o,row.date,row.revenuePaid,row.exchangeRate,row.revenuePaidVND,receipt);
+  record(1,2,o,row.date,row.shippingPaid,row.exchangeRate,undefined,receipt);
+  record(2,2,o,row.date,row.paid,row.exchangeRate,undefined,receipt);
   customer(o).paid+=row.paid;
   if(day&&day<from)oldCash+=row.revenuePaid;else if(day&&day<=to)newCash+=row.revenuePaid;else missing++;
  }
  const opening=receivablesAt(orders,previous,asOf),closing=receivablesAt(orders,to,asOf);
  for(const [field,balance] of [['opening',opening],['closing',closing]])
-  for(const row of balance.debtRows){const o=byId.get(row.id);customer(o)[field]+=row.debt;convert(2,field==='opening'?0:3,row.debt,paymentRate(o,field==='opening'?previous:to));}
+  for(const row of balance.debtRows){const o=byId.get(row.id);customer(o)[field]+=row.debt;record(2,field==='opening'?0:3,o,row.date,row.debt,paymentRate(o,row.date));}
  const rows=[...customers.values()];
  const sections=[[gross,discount,freight],[oldCash,newCash,cash.shippingPaid],[opening.debt,rows.reduce((sum,c)=>sum+c.charges,0),cash.paid,closing.debt],[openingGoods,booked,oldDelivery,newDelivery,closingGoods]];
- return {details,dong,sections:sections.map(section=>section.map(n=>n===null?null:round(n))),rows,missing:missing+opening.debtMissing+closing.debtMissing};
+ return {details:detailGroups[3],detailGroups,dong,sections:sections.map(section=>section.map(n=>n===null?null:round(n))),rows,missing:missing+opening.debtMissing+closing.debtMissing};
 }
