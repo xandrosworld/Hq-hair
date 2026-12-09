@@ -3,7 +3,8 @@ import {receiptPartition} from './report-range.js';
 import {accountingCurrencies} from './accounting-currencies.js';
 import {csvCell} from './reporting.js';
 import {receivablesAt} from './period-dashboard.js';
-import {money,round} from './shared.js';
+import {deliveryDate} from './delivery-days.js';
+import {money,round,totals} from './shared.js';
 import {parseReportCSV} from './report-workbook.js';
 import {vnd} from './receipt-fx.js';
 export const accountingMetrics=[['discount','discount','Giảm giá'],['revenue','revenue','Giá trị đơn duyệt trong kỳ'],['cash','revenuePaid','Tổng tiền hàng thu về'],['current','currentReceipts','Tiền hàng thu kỳ này'],['recovered','recoveredDebt','Tiền hàng thu ngoài kỳ'],['debt','debt','Tổng tiền còn phải thu'],['shipping','shippingPaid','Tổng thu phí vận chuyển'],['total','paid','Tổng thu'],['damages','damages','Bồi thường / thiệt hại']];
@@ -33,6 +34,26 @@ export function accountingReceiptCSV(orders,report){
  return [part==='current'?'Thanh toán đơn hàng':part==='recovered'?'Tiền hàng thu ngoài kỳ':'Chưa đủ ngày duyệt để phân loại',r.code,o?.sale||'',r.date,r.receivedDate||payment?.receivedDate||'',r.paid,part==='current'?r.revenuePaid:0,part==='recovered'?r.revenuePaid:0,r.shippingPaid,known(r.paidVND),part==='current'?known(r.revenuePaidVND):0,part==='recovered'?known(r.revenuePaidVND):0,known(r.shippingPaidVND),part==='unclassified'?r.revenuePaid:0,part==='unclassified'?known(r.revenuePaidVND):0,r.exchangeRate??'Chưa có tỷ giá'];
  })].map(r=>r.map(csvCell).join(',')).join('\r\n');
 }
+export const priorAdjustmentLabel='Điều chỉnh phải thu của đơn kỳ trước';
+export function priorOrderAdjustments(orders,{from,to}){
+ const rows=[];
+ for(const order of orders){
+  const approved=approvalDate(order);
+  if(!order.orderCode||!approved||approved>=from)continue;
+  const snapshots=(order.history||[]).filter(event=>event.snapshot&&deliveryDate(event.time)>=from)
+   .sort((a,b)=>a.time.localeCompare(b.time));
+  for(const [index,event] of snapshots.entries()){
+   const date=deliveryDate(event.time);
+   if(date>to)break;
+   const before=totals(event.snapshot).total;
+   const after=totals(snapshots[index+1]?.snapshot??order).total;
+   const change=round(after-before);
+   if(change)rows.push({code:order.orderCode,date,before,after,change});
+  }
+ }
+ return {rows,total:round(rows.reduce((sum,row)=>sum+row.change,0))};
+}
+
 export function accountingCollectionSummaryCSV(orders,report,period){
  const rows=accountingSummaryRows(orders,report,period),take=label=>rows.find(r=>r[0]===label);
  const openingRows=[];
@@ -42,6 +63,7 @@ export function accountingCollectionSummaryCSV(orders,report,period){
   for(const [key,label] of [['shippingDebt','Nợ vận chuyển đầu kỳ'],['otherDebt','Nợ đầu kỳ ngoài vận chuyển (gồm phí thanh toán nếu có)']]){
    openingRows.push([label,opening.debtMissing?'Chưa đủ dữ liệu':round(opening.debtRows.reduce((sum,r)=>sum+r[key],0)),'Chỉ theo dõi USD']);
   }
+  openingRows.push([priorAdjustmentLabel,priorOrderAdjustments(orders,period).total,'Chỉ theo dõi USD']);
  }
  return [['Chỉ tiêu','USD','VND'],take('Tổng thu'),...openingRows,['1. Các đơn hàng','',''],take('Tiền hàng thu kỳ này'),take('Tổng thu phí vận chuyển'),['2. Tiền hàng thu ngoài kỳ','',''],take('Tiền hàng thu ngoài kỳ'),['Tổng tiền hàng thu về',report.revenuePaid,accountingCurrencies(orders,report,period).cash??'Chưa có tỷ giá'],...(report.unclassified?[['Tiền thu chưa đủ ngày duyệt để phân loại',report.unclassified,'Xem chi tiết khoản thu']]:[]),['Đối chiếu','Tổng thu = Tổng tiền hàng thu về + Phí vận chuyển thu hộ',report.unclassified?'Tổng tiền hàng thu về = Tiền hàng thu kỳ này + Tiền hàng thu ngoài kỳ + Tiền chưa phân loại':'Tổng tiền hàng thu về = Tiền hàng thu kỳ này + Tiền hàng thu ngoài kỳ'],...rows.filter(r=>!['Tổng thu','Tiền hàng thu kỳ này','Tổng thu phí vận chuyển','Tiền hàng thu ngoài kỳ','Tổng tiền hàng thu về'].includes(r[0]))].map(r=>r.map(csvCell).join(',')).join('\r\n');
 }

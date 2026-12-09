@@ -1,6 +1,6 @@
 import {AccountingDetails} from './accounting-details.jsx';
 import {accountingCurrencies} from '../accounting-currencies.js';
-import {accountingMetrics,accountingReceiptCSV,accountingCollectionSummaryCSV,accountingPrintHTML,printAccountingReport} from '../accounting-export.js';
+import {priorOrderAdjustments,priorAdjustmentLabel,accountingMetrics,accountingReceiptCSV,accountingCollectionSummaryCSV,accountingPrintHTML,printAccountingReport} from '../accounting-export.js';
 import {downloadReportExcel} from '../report-workbook.js';
 import {ReportRangeSelect,defaultReportRange} from './report-range-select.jsx';
 import React,{useState} from 'react';
@@ -17,6 +17,7 @@ export function AccountingPeriod({orders}){
  const groups=new Map();for(const o of orders){const key=saleKey(o);if(!groups.has(key))groups.set(key,{key,name:o.sale||'Chưa xác định',orders:[]});groups.get(key).orders.push(o)}
  const sales=[...groups.values()].map(s=>({...s,...periodDashboard(s.orders,period)})).sort((a,b)=>a.name.localeCompare(b.name,'vi'));
  const selected=orders.filter(o=>!sale||saleKey(o)===sale),report=periodDashboard(selected,period);
+ const adjustments=priorOrderAdjustments(selected,period);
  const visibleSales=sales.filter(s=>!sale||s.key===sale);
  const download=()=>downloadReportExcel(accountingReceiptCSV(selected,report),'HQ-Hair-ke-toan-theo-ky.xlsx',accountingCollectionSummaryCSV(selected,report,period),period);
  const exportSales=()=>{
@@ -39,6 +40,10 @@ export function AccountingPeriod({orders}){
  return <section className="panel panel-body accounting-period"><div className="accounting-report-heading"><h2>Báo cáo theo ngày duyệt / xác nhận thu</h2><button className="btn" onClick={()=>printAccountingReport(accountingPrintHTML(selected,report,period,sales.find(s=>s.key===sale)?.name))}>In / Lưu PDF</button><button className="btn" onClick={download}>Xuất Excel theo kỳ</button><button className="btn" onClick={exportDebt}>Xuất công nợ cuối kỳ</button></div>
  <div className="filters accounting-report-filters"><label>Sale<select aria-label="Sale báo cáo" value={sale} onChange={e=>setSale(e.target.value)}><option value="">Toàn bộ Sale</option>{sales.map(s=><option key={s.key} value={s.key}>{s.name}</option>)}</select></label><ReportRangeSelect value={period} onChange={setPeriod}/></div>
  <PeriodKpis orders={selected} period={period} accounting/>
+ <details className="panel panel-body"><summary>{priorAdjustmentLabel} · {money(adjustments.total)}</summary>
+ {adjustments.rows.length?<div className="table-scroll"><table><thead><tr><th>Mã đơn</th><th>Ngày điều chỉnh</th><th>Trước điều chỉnh (USD)</th><th>Sau điều chỉnh (USD)</th><th>Chênh lệch (USD)</th></tr></thead><tbody>
+ {adjustments.rows.map((row,index)=><tr key={index}><td>{row.code}</td><td>{row.date.split('-').reverse().join('/')}</td><td>{money(row.before)}</td><td>{money(row.after)}</td><td>{money(row.change)}</td></tr>)}
+ </tbody></table></div>:<p>Không có điều chỉnh trong kỳ đã chọn.</p>}</details>
  <p>Tiền đã thu quy đổi theo tỷ giá từng khoản. Khoản thiếu tỷ giá hiển thị “Chưa có tỷ giá”; công nợ chỉ hiển thị USD.</p>
  <p>Thực thu và thu hồi công nợ phân loại theo từng tháng rồi cộng lại. Công nợ lấy số dư cuối tháng kết thúc, không cộng số dư các tháng; tháng hiện tại tính đến hôm nay. Doanh thu theo ngày kế toán duyệt. Dòng tiền theo ngày kế toán xác nhận, trừ vận chuyển phân bổ qua các đợt thu. Ngày gửi và ngày thực nhận chỉ dùng đối chiếu, không quyết định kỳ báo cáo. Công nợ cuối kỳ dùng các khoản đã xác nhận có ngày kế toán xác nhận đến cuối kỳ; khoản được điều chỉnh dùng dữ liệu đã sửa.</p>
  {report.undated>0&&<p role="status">Có {report.undated} mục thiếu ngày, chưa đưa vào thống kê theo kỳ.</p>}
