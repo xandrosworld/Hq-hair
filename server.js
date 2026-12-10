@@ -110,6 +110,7 @@ business.post('/orders',(req,res)=>{
  if(!old||b.submit&&!exception)assertDraftSlot(req.data.orders,c.id,old?.id);
  const o={customerId:c.id,sale:c.sale,ownerId:c.ownerId||req.user.id,version:(old?.version||0)+1,stage:0};
  for(const k of ['date','due','paymentDue','recipient','phone','email','address','country','carrier','service','tracking','note'])o[k]=text(b[k]);
+ if(old?.tracking?.trim()&&req.user.role!=='manager'&&o.tracking!==old.tracking.trim())fail('Mã vận đơn đã lưu. Chỉ quản trị được sửa.');
  if((o.date&&!validDate(o.date))||(o.due&&!validDate(o.due)))fail('Ngày đặt và ngày giao phải là ngày hợp lệ.');
  if(o.paymentDue&&(!validDate(o.paymentDue)||o.paymentDue<o.date))fail('Hạn thanh toán phải là ngày hợp lệ, không trước ngày đặt hàng.');
  for(const k of ['discount','shippingFee','paymentFee'])o[k]=num(b[k]);

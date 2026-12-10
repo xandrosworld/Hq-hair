@@ -5,14 +5,27 @@ import {totals,today} from './shared.js';
 const fail=message=>{throw Object.assign(new Error(message),{status:400})};
 const text=(value,max=1000)=>typeof value==='string'?value.trim().slice(0,max):'';
 export const contentLocked=order=>!!order.contentLockedAt||!!order.inspection?.completedAt||order.stage>=9;
+export function canEnterTracking(order,user){
+ return !!user?.id&&['sale','sales_lead'].includes(user.role)&&order.ownerId===user.id&&
+  !order.tracking?.trim()&&!order.cancelledAt&&!order.completedAt&&order.stage<10;
+}
 export function exceptionReason(value){const reason=text(value);if(reason.length<5)fail('Nhập lý do chỉnh sửa ngoại lệ (ít nhất 5 ký tự).');return reason}
 export function assertContentAction(order,user,action,body){
  if(!order.cancelledAt&&order.finalPaymentCheck?.status==='credit'&&((action==='accounting-receive'&&user.role==='accounting')||(action==='payment'&&['sale','sales_lead','manager'].includes(user.role))))return;
+ if(action==='enter-tracking'&&canEnterTracking(order,user))return;
  if(!contentLocked(order)||['accounting-rate','accounting-grant-receipt','accounting-correct-receipt','message','received','complete','manager-stage','compensation-add','compensation-void'].includes(action))return;
  if(user.role!=='manager')fail('Nội dung đơn đã khóa sau bước 8. Chỉ được trao đổi và thực hiện bước tiếp theo.');
  exceptionReason(body.reason||body.text);
 }
 export function applySaleWorkflow(order,user,action,body,event){
+ if(action==='enter-tracking'){
+  if(!canEnterTracking(order,user))fail('Chỉ Sale phụ trách được nhập mã lần đầu cho đơn đang xử lý.');
+  const code=typeof body.tracking==='string'?body.tracking.trim():'';
+  if(!code||code.length>200)fail('Nhập mã vận đơn từ 1 đến 200 ký tự.');
+  order.tracking=code;
+  event('Sale nhập mã vận đơn',code);
+  return true;
+ }
  if(!['accept','rework','inspection','received','complete','manager-stage'].includes(action))return false;
  if(!['sale','manager','sales_lead'].includes(user.role))fail('Bạn không có quyền thực hiện bước này.');
  const now=new Date().toISOString();
@@ -25,6 +38,7 @@ export function applySaleWorkflow(order,user,action,body,event){
  }else if(action==='inspection'){
   if(order.stage!==8||contentLocked(order))fail('Chỉ hoàn tất kiểm định khi đang ở bước 8 và chưa khóa nội dung.');
   const carrier=text(body.carrier,100),tracking=text(body.tracking,200),date=text(body.shippedDate,10);
+  if(order.tracking?.trim()&&tracking!==order.tracking.trim())fail('Mã vận đơn đã lưu. Quản trị có thể sửa trong Chỉnh sửa ngoại lệ.');
   if(!carrier||!tracking||body.checked!==true)fail('Cần đơn vị vận chuyển, mã vận đơn và xác nhận đã kiểm định hàng.');
   if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date||date<order.date||date>today())fail('Ngày đặt ship phải hợp lệ, không trước ngày đặt hàng hoặc sau hôm nay.');
   order.carrier=carrier;order.service=text(body.service,100);order.tracking=tracking;order.shippedDate=date;
